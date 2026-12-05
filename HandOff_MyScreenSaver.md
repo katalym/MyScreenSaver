@@ -1,6 +1,6 @@
 # Handoff: MyScreenSaver (Delphi 13 screensaver and media viewer)
 
-Date: 2026-11-21
+Date: 2026-12-05 (the language of the chat, the handoffs and the documents is ENGLISH by default; Russian only when the user explicitly asks)
 
 ## Goal
 
@@ -18,8 +18,8 @@ Windows screensaver (.scr) and standalone photo/video viewer, built from
 
 ## Build
 
-`build.bat` (version 3.0.0.2, set BY HAND in `MyScreenSaverVersion.rc`, see "Version number") -> single **64-bit** `MyScreenSaver.exe` plus identical copy `MyScreenSaver.scr` in the project root
-(since `855f12c` built with `msbuild MyScreenSaver.dproj` Release/Win64, not dcc64: build.bat deletes `MyScreenSaver.res` first so the icon/manifest/version always come from the dproj; output compiled in `%TEMP%\MyScreenSaver_win64`; a few seconds slower). User wants only one 64-bit exe, no separate 32-bit.
+`build.bat` (version 3.0.0.3, set BY HAND in `MyScreenSaverVersion.rc`, see "Version number") -> single **64-bit** `MyScreenSaver.exe` plus identical copy `MyScreenSaver.scr` in the project root
+(since `855f12c` built with `msbuild MyScreenSaver.dproj` Release/Win64, not dcc64: build.bat deletes `MyScreenSaver.res` first so the icon/manifest/version always come from the dproj; since 2026-12-05 EVERYTHING is written in the project folder: `/p:DCC_ExeOutput`, `DCC_DcuOutput`, `DCC_BplOutput`, `DCC_DcpOutput`, `DCC_ResourceOutput`, `DCC_ObjOutput`, `DCC_BpiOutput`, `DCC_HppOutput`, `DelphiHPPOutputPath` are all `%~dp0.`; the exe is built in place and `build.bat` only copies it to the .scr. The IDE library settings of this machine point `DCC_ResourceOutput` / package output to `P:\Bin\Win64` (a drive that may not exist: MSB3191 "Unable to create directory"), that is why every output property is overridden; if a build locks (running exe) msbuild now fails instead of printing "Built". The `Directory not found: P:\Bin\Win64` / `P:\Bin\Res` hints came from the IDE library search path (registry, NOT from the dproj / dpr): `build.bat` overrides `DelphiLibraryPath` with `%BDS%\lib\Win64\release;%BDS%\Imports;%BDS%\include` (`%%3B` for the semicolons in a batch file), so the build prints no hints). User wants only one 64-bit exe, no separate 32-bit.
 `build.bat` prints "Built" even if the final `copy` fails because a running instance locks the exe - check the
 exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change seems to have no effect.
 `WMPLib.pas` was generated with `tlibimp` from `wmp.dll` (video playback through Windows Media Player).
@@ -145,7 +145,7 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 ## Version number (set by hand since 2026-11-15)
 
 - The user's decision (after three automatic schemes: commit count, days since 2026-11-01, a counter per commit with code changes - all REMOVED): the version is set BY HAND every time, "forget any automation".
-  It is 3.0.0.2 now (3.0.0.1 before the sound key S and the hiding of the mouse pointer). Edit `MyScreenSaverVersion.rc` (4 places: `FILEVERSION`, `PRODUCTVERSION`, the strings `FileVersion` and `ProductVersion`); `build.bat` only compiles it with brcc32.
+  It is 3.0.0.3 now (3.0.0.2 before the three-button Esc question, the HideInfo fix and the build.bat output change; 3.0.0.1 before the sound key S and the hiding of the mouse pointer). Edit `MyScreenSaverVersion.rc` (4 places: `FILEVERSION`, `PRODUCTVERSION`, the strings `FileVersion` and `ProductVersion`); `build.bat` only compiles it with brcc32.
   The generated `MyScreenSaverBuild.inc` and the version code of `build.bat` are gone; `release_to_github.bat` reads `FileVersion` from the .rc
 - `brcc32` 5.40 GARBLES a version string whose length with the closing zero is odd, i.e. a string with an EVEN number of characters (the exe showed `2.0.0.15:InternalName`): write such a string with an
   explicit zero at the end, e.g. `"3.0.0.10\0"` (the comment in the .rc says so). Strings like `3.0.0.1` or `3.0.0.100` are fine
@@ -184,7 +184,7 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
   `WS_CAPTION or WS_THICKFRAME` with `SetWindowLongPtr` and sizes the window to its monitor (`SWP_FRAMECHANGED`), WITHOUT recreating the window (a `BorderStyle` change would recreate it and the WMP
   control); the old placement is kept in `FSavedPlacement` (`GetWindowPlacement`, a maximized window is restored first) and is set back when the full screen is switched off. Applied at `DoShow` and after the
   settings dialog; the key F11 switches it and saves the choice (`Settings.Save`). In the screensaver mode F11 is just a key that ends it
-- Esc in the standalone viewer asks "Close the application?" (`ConfirmExit`: `MB_YESNO or MB_DEFBUTTON1`, `FBusy` is set so the keys go to the box; while the question is open the slideshow stands still: `FPaused` is set, the timer is off and a video is paused; "No" resumes (a photo gets its full time again, a video continues), a slideshow paused by the user stays paused); Esc with the information dialog open still closes only
+- Esc in the standalone viewer asks "Close the application?" with THREE buttons (2026-12-05): "&Quit" (default, Alt+Q or Q; ru "Выход (&Q)"), "&Continue" (Alt+C or C; Esc = this button too; ru "Продолжить (&C)"), "&Pause" (Alt+P or P; ru "Пауза (&P)"): `AskExitChoice` / `TExitChoice` in `MyScreenSaver_Viewer` (a `CreateMessageDialog` with Yes / No / Ignore, renamed and widened; Esc maps to the No button), Continue ALWAYS resumes (also when the show was paused by Space before the question; the badge is hidden); Pause leaves `FPaused` set with the "Paused" badge (`SetPauseBar(True)`), Space resumes. Checked on screen as a standalone dialog only, not committed yet. Before: `ConfirmExit` (`FBusy` is set so the keys go to the box; while the question is open the slideshow stands still: `FPaused` is set, the timer is off and a video is paused; "No" resumes (a photo gets its full time again, a video continues), a slideshow paused by the user stays paused); Esc with the information dialog open still closes only
   the dialog; in the screensaver mode Esc closes at once. The window's own close button closes at once (not asked for). Not tested on screen by me
 
 ## Single instance and the Filters tab
@@ -238,6 +238,22 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
   "Clear shown", "Clear all" (asks first; stops the scan, deletes the caches, scans again)
 - Not verified on screen by me: all of the above (the user was to check the transition cancel, the counters, the notice at the first start, places after a restart)
 
+## State at the end of the session of 2026-12-05 (NOT committed: `MyScreenSaver_Viewer.pas`, `build.bat`, this file; last commit `06a2670`)
+
+- Esc in the standalone viewer: a 3-button question Quit / Continue / Pause (`AskExitChoice`); Continue ALWAYS resumes (also after a pause by Space); Pause keeps the show on hold with the "Paused" badge
+- `HideInfo(AResume)`: `GoNext`, `GoPrev`, `DeleteCurrentFile` use `HideInfo(False)` (see the next section)
+- `build.bat`: builds EVERYTHING in the project folder (all `DCC_*Output` properties and `DelphiLibraryPath` overridden because the IDE settings of this machine point to the missing drive `P:`), no hints; verified: it builds and writes the exe and the scr; the new exe was NOT run
+- This session worked in `D:\git\MyScreenSaver` (the `A:` drive of the earlier notes was not reachable); check which checkout is the current one before editing
+- Not verified on screen: the Esc dialog inside the viewer (only as a standalone dialog), the delete fix below
+- Old `u*.dcu` files (before the renames) lie in the project folder: ignored by git, can be deleted
+
+## Info dialog and the slide timer (2026-12-05)
+
+- Opening the info dialog stops the slide timer (video paused); `HideInfo(AResume)` closes it: `AResume = True` (Close, I, Esc, Space) restarts the timer with the FULL interval (photo) or plays on (video);
+  `HideInfo(False)` is used by `GoNext`, `GoPrev` and `DeleteCurrentFile` (a new file follows at once): it touches neither the timer nor the player, so a deleted video gets no `play` on the cleared player
+  (suspected cause of a late `PlayerError` / state 8 event that skipped the next slide after about 50 ms: the user saw the next picture for a fraction of its time after a delete; compiled, NOT verified on screen)
+- `GoNext` after a delete still marks the deleted file as shown in `shown.cache` (`MarkCurrentShown`): harmless, not fixed
+
 ## Fixed along the way (lessons)
 
 - `build.bat` and the running exe: the user often has the app running; the exe is then locked and only the .scr is updated: check `Get-Process MyScreenSaver` and ask the user to close it, never kill it
@@ -255,6 +271,9 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 - Labels in the settings dialog were cut: label width was fixed
 
 ## Open items / notes
+
+- OPEN: after deleting a file the next slide was reported to show only a fraction of its time; for photos the code re-arms the full timer after the new photo is shown, so the likely cause is a late `PlayerError` / state 8 event after deleting a VIDEO (fixed by `HideInfo(False)`, not verified): ask the user whether it still happens and for which kind of file
+- The IDE library path of this machine still has `P:\Bin\Win64;P:\Bin\Res` (Tools > Options > Library): IDE builds can show the H2675 hints; `build.bat` is clean
 
 - `/p` preview implemented (`MyScreenSaver_Preview.pas`): one random photo in the small monitor
 - Ideas: Ken Burns effect, soft wipe edge, fade between videos

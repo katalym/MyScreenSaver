@@ -8,7 +8,7 @@
 
 Скринсейвер Windows и просмотрщик фото/видео (Delphi 13, VCL, 64 бита, без баз данных).
 Интерфейс на русском и английском языках.
-Версия **3.0.0.2** (задаётся вручную в `MyScreenSaverVersion.rc`, видна в окне настроек, в заголовке окна и в
+Версия **3.0.0.3** (задаётся вручную в `MyScreenSaverVersion.rc`, видна в окне настроек, в заголовке окна и в
 свойствах файла).
 Требования: `C:\Claude\Screensaver\Требования_к_приложению.md`.
 
@@ -156,7 +156,7 @@ build.bat
 
 Windows screensaver and photo/video viewer (Delphi 13, VCL, 64-bit, no database).
 The user interface is available in Russian and English.
-Version **3.0.0.2** (set by hand in `MyScreenSaverVersion.rc`, shown in the settings dialog, the window title and the
+Version **3.0.0.3** (set by hand in `MyScreenSaverVersion.rc`, shown in the settings dialog, the window title and the
 file properties).
 Requirements: `C:\Claude\Screensaver\Требования_к_приложению.md` (Russian).
 

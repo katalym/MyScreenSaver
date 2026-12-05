@@ -114,7 +114,7 @@ type
     function HasEnabledCollection: Boolean;
     procedure TogglePause;
     procedure ToggleInfo;
-    procedure HideInfo;
+    procedure HideInfo(AResume: Boolean = True);
     procedure InfoFormClose(Sender: TObject; var Action: TCloseAction);
     procedure ShowInfoPanel(const AText: string);
     procedure InfoDblClick(Sender: TObject);
@@ -242,6 +242,83 @@ begin
     if vBtn <> nil then
       vBtn.Caption := L('Нет (&N)', '&No');
     Result := vDlg.ShowModal = mrYes;
+  finally
+    vDlg.Free;
+  end;
+end;
+
+type
+  TExitChoice = (ecQuit, ecContinue, ecPause);
+
+  { the keys of the exit question: Q, C and P without Alt }
+  TExitKeys = class
+    class procedure KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+  end;
+
+class procedure TExitKeys.KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (Shift = []) and (Sender is TForm) then
+    case Key of
+      Ord('Q'): TForm(Sender).ModalResult := mrYes;
+      Ord('C'): TForm(Sender).ModalResult := mrNo;
+      Ord('P'): TForm(Sender).ModalResult := mrIgnore;
+    end;
+end;
+
+{ The question of Esc in the standalone viewer: Quit (the default, Enter), Continue (Esc = this button too) or
+  Pause (the slideshow stays on hold). Alt+Q / Alt+C / Alt+P, or the letters alone. }
+function AskExitChoice(const AText, ATitle: string): TExitChoice;
+const
+  Gap = 8;
+  Side = 16;
+var
+  vDlg: TForm;
+  vBtn: array[0..2] of TButton;
+  vNames: array[0..2] of string;
+  vCaps: array[0..2] of string;
+  i, vLeft, vTotal: Integer;
+begin
+  vNames[0] := 'Yes';
+  vNames[1] := 'No';
+  vNames[2] := 'Ignore';
+  vCaps[0] := L('Выход (&Q)', '&Quit');
+  vCaps[1] := L('Продолжить (&C)', '&Continue');
+  vCaps[2] := L('Пауза (&P)', '&Pause');
+  // Yes / No / Ignore: Esc closes the dialog with the "No" button (= Continue)
+  vDlg := CreateMessageDialog(AText, mtConfirmation, [mbYes, mbNo, mbIgnore], mbYes);
+  try
+    vDlg.Caption := ATitle;
+    vDlg.Position := poMainFormCenter;
+    vDlg.KeyPreview := True;
+    vDlg.OnKeyDown := TExitKeys.KeyDown;
+    ShowAccelerators(vDlg);
+    // the captions are longer than the standard ones: widen the buttons and put them in a row, centered
+    vTotal := 0;
+    for i := 0 to 2 do
+    begin
+      vBtn[i] := TButton(vDlg.FindComponent(vNames[i]));
+      if vBtn[i] = nil then
+        Exit(ecContinue);
+      vBtn[i].Caption := vCaps[i];
+      vDlg.Canvas.Font := vBtn[i].Font;
+      vBtn[i].Width := Max(77, vDlg.Canvas.TextWidth(vCaps[i]) + 28);
+      Inc(vTotal, vBtn[i].Width);
+    end;
+    Inc(vTotal, 2 * Gap);
+    if vTotal + 2 * Side > vDlg.ClientWidth then
+      vDlg.ClientWidth := vTotal + 2 * Side;
+    vLeft := (vDlg.ClientWidth - vTotal) div 2;
+    for i := 0 to 2 do
+    begin
+      vBtn[i].Left := vLeft;
+      Inc(vLeft, vBtn[i].Width + Gap);
+    end;
+    case vDlg.ShowModal of
+      mrYes: Result := ecQuit;
+      mrIgnore: Result := ecPause;
+    else
+      Result := ecContinue;
+    end;
   finally
     vDlg.Free;
   end;
@@ -764,34 +841,37 @@ begin
   FFullScreen := AOn;
 end;
 
-{ Esc in the standalone viewer: a question, "Yes" is the default (Enter). }
+{ Esc in the standalone viewer: a question with three buttons: Quit (the default, Enter), Continue, Pause. }
 procedure TViewerForm.ConfirmExit;
 var
-  vYes, vWasPaused: Boolean;
+  vChoice: TExitChoice;
 begin
   // the slideshow stands still while the question is open: the files do not change and the video does not play
-  vWasPaused := FPaused;
-  if not vWasPaused then
-  begin
-    FPaused := True;   // also keeps the end of a video from starting the next file
-    FTimer.Enabled := False;
-    if FHasCurrent and (FCurrentItem.Kind = mkVideo) then
-      FPlayer.controls.pause;
-  end;
+  FPaused := True;   // also keeps the end of a video from starting the next file
+  FTimer.Enabled := False;
+  if FHasCurrent and (FCurrentItem.Kind = mkVideo) then
+    FPlayer.controls.pause;
   FBusy := True;   // the keys belong to the question
   try
-    vYes := AskYesNo(L('Закрыть приложение?', 'Close the application?'), Caption, True);
+    vChoice := AskExitChoice(L('Закрыть приложение?', 'Close the application?'), Caption);
   finally
     FBusy := False;
   end;
-  if vYes then
+  if vChoice = ecQuit then
   begin
     Close;
     Exit;
   end;
-  if vWasPaused then
-    Exit;   // it was paused by the user: it stays paused
-  FPaused := False;   // "No": the slideshow goes on
+  if vChoice = ecPause then
+  begin
+    // the slideshow stays on hold (as after Space): the "Paused" badge is shown, Space goes on
+    FPaused := True;
+    FTimer.Enabled := False;
+    SetPauseBar(True);
+    Exit;
+  end;
+  FPaused := False;   // "Continue": the slideshow goes on, also when it was paused by Space before the question
+  SetPauseBar(False);
   if FHasCurrent and (FCurrentItem.Kind = mkVideo) then
   begin
     FPlayer.controls.play;
@@ -809,7 +889,7 @@ begin
   RestoreHistory;
   FAppendHistory := False;
   MarkCurrentShown;
-  HideInfo;
+  HideInfo(False);   // ShowCurrent starts the timer / the player of the new file
   FPaused := False;
   SetPauseBar(False);
   FStatus.Visible := False;
@@ -846,7 +926,7 @@ begin
   if FHistPos <= 0 then
     Exit;
   MarkCurrentShown;
-  HideInfo;
+  HideInfo(False);   // ShowCurrent starts the timer / the player of the new file
   FPaused := False;
   SetPauseBar(False);
   FStatus.Visible := False;
@@ -1372,7 +1452,10 @@ begin
   HideInfo;
 end;
 
-procedure TViewerForm.HideInfo;
+{ Closes the information dialog. AResume = True (a plain close): the slideshow goes on (a photo gets its full time again,
+  a video continues). AResume = False: the caller shows another file at once (GoNext, GoPrev, after the delete), so the
+  timer / the player are NOT touched here: the new file starts them itself, after it is on the screen. }
+procedure TViewerForm.HideInfo(AResume: Boolean);
 begin
   if not FInfoShown then
     Exit;
@@ -1390,6 +1473,8 @@ begin
   if CanFocus then
     SetFocus;
   FPaused := False;
+  if not AResume then
+    Exit;
   if FCurrentItem.Kind = mkVideo then
   begin
     FPlayer.controls.play;
@@ -1822,7 +1907,7 @@ begin
       if i <= FHistPos then
         Dec(FHistPos);
     end;
-  HideInfo;
+  HideInfo(False);   // not for the deleted file: GoNext starts the timer / the player of the next one
   GoNext;
 end;
 
