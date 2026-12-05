@@ -11,15 +11,14 @@ Windows screensaver (.scr) and standalone photo/video viewer, built from
 
 - Project folder: `A:\git\MyScreenSaver` (was `D:\git\MyScreenSaver`) (everything in the root folder, no src/bin/dcu subfolders - user requirement)
 - GitHub: `git@github.com:katalym/MyScreenSaver.git`, branch `main`
-- Commits: `72f4ea3` initial, `a867883` info dialog / keywords / shutdown fix, `e8cbac7` ru/en languages + /p preview, `6d34598` preview/info/warnings fixes, `35a6662` photo/video selection + video fit + cache compaction, `a6263ca` configurable info-dialog fields, `c45cbc0` default slide time 4 s (by the user), `4ef98e9` slide transitions, `e0e7fb0` filters / version 1.1.1.1 / taskbar button, `1b2d120` tabbed settings + overlay, `479c0cb` share dialog / look, `9b8a7cb` messages instead of a black screen + Paused badge, `6f877a9` version 2.0.0.1 / one active rule / sequential rules / icon (pushed), `855f12c` Esc closes only the info dialog / new icon / build.bat regenerates the .res / version 2.0.0.2, `3fa8491` version 2.0.0.3: even random order, split caches, info-dialog cache line, `d0dd082` back history over restarts + build number = commit count, `77776f8` version 3.0.0: single instance, Filters tab, full screen, Esc question (pushed), `9cbd720` version 3.0.0.1 set by hand, then (the commit of 2026-11-21, version 3.0.0.2): the key S and the sound badge, the hidden mouse pointer, the Esc pause, the share dialog notes, the Yes/No questions, accelerators, the information dialog as a window of its own and as a form unit, the file renames (the user pushes; I never push)
-- `a867883` is pushed to `origin/main` (pushed by the user). Pushing is done by the user only on explicit request.
+- The history is in git (`git log`). Commits are made only after the user approves the message; the user pushes (I never push).
 - `.gitignore` excludes `*.exe`, `*.scr`, `*.dcu`, `*.dcr`, `*.res`, `*.local`, `*.dsk`, `*.~dsk`, `__history/`
   (user decided not to keep binaries in git; releases on GitHub are the suggested way to distribute the .scr)
 
 ## Build
 
 `build.bat` (version 3.0.0.3, set BY HAND in `MyScreenSaverVersion.rc`, see "Version number") -> single **64-bit** `MyScreenSaver.exe` plus identical copy `MyScreenSaver.scr` in the project root
-(since `855f12c` built with `msbuild MyScreenSaver.dproj` Release/Win64, not dcc64: build.bat deletes `MyScreenSaver.res` first so the icon/manifest/version always come from the dproj; since 2026-12-05 EVERYTHING is written in the project folder: `/p:DCC_ExeOutput`, `DCC_DcuOutput`, `DCC_BplOutput`, `DCC_DcpOutput`, `DCC_ResourceOutput`, `DCC_ObjOutput`, `DCC_BpiOutput`, `DCC_HppOutput`, `DelphiHPPOutputPath` are all `%~dp0.`; the exe is built in place and `build.bat` only copies it to the .scr. The IDE library settings of this machine point `DCC_ResourceOutput` / package output to `P:\Bin\Win64` (a drive that may not exist: MSB3191 "Unable to create directory"), that is why every output property is overridden; if a build locks (running exe) msbuild now fails instead of printing "Built". The `Directory not found: P:\Bin\Win64` / `P:\Bin\Res` hints came from the IDE library search path (registry, NOT from the dproj / dpr): `build.bat` overrides `DelphiLibraryPath` with `%BDS%\lib\Win64\release;%BDS%\Imports;%BDS%\include` (`%%3B` for the semicolons in a batch file), so the build prints no hints). User wants only one 64-bit exe, no separate 32-bit.
+(built with `msbuild MyScreenSaver.dproj` Release/Win64, not dcc64: build.bat deletes `MyScreenSaver.res` first so the icon/manifest/version always come from the dproj; since 2026-12-05 EVERYTHING is written in the project folder: `/p:DCC_ExeOutput`, `DCC_DcuOutput`, `DCC_BplOutput`, `DCC_DcpOutput`, `DCC_ResourceOutput`, `DCC_ObjOutput`, `DCC_BpiOutput`, `DCC_HppOutput`, `DelphiHPPOutputPath` are all `%~dp0.`; the exe is built in place and `build.bat` only copies it to the .scr. The IDE library settings of this machine point `DCC_ResourceOutput` / package output to `P:\Bin\Win64` (a drive that may not exist: MSB3191 "Unable to create directory"), that is why every output property is overridden; if a build locks (running exe) msbuild now fails instead of printing "Built". The `Directory not found: P:\Bin\Win64` / `P:\Bin\Res` hints came from the IDE library search path (registry, NOT from the dproj / dpr): `build.bat` overrides `DelphiLibraryPath` with `%BDS%\lib\Win64\release;%BDS%\Imports;%BDS%\include` (`%%3B` for the semicolons in a batch file), so the build prints no hints). User wants only one 64-bit exe, no separate 32-bit.
 `build.bat` prints "Built" even if the final `copy` fails because a running instance locks the exe - check the
 exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change seems to have no effect.
 `WMPLib.pas` was generated with `tlibimp` from `wmp.dll` (video playback through Windows Media Player).
@@ -75,40 +74,40 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 - Slide transitions (`MyScreenSaver_SlideView`): none, cross-fade, fade through black, slide, wipe, random; INI `Transition=none|fade|black|slide|wipe|random`,
   `TransitionMs=800` (100..3000); never longer than half of the slide, arrow keys <= 250 ms and set the direction (<- backward);
   photo -> video: the photo fades to black first (`FadeOut` + `OnFadedOut` -> `StartVideo`), video -> photo: appears from black,
-  video -> video: cut; all effects verified on screen (frames/brightness sampling); committed and pushed. Next ideas: Ken Burns, soft wipe edge, fade between videos
+  video -> video: cut; all effects verified on screen (frames/brightness sampling). Next ideas: Ken Burns, soft wipe edge, fade between videos
 
 - Filters (settings button "Filters..."): `SilentVideo` (default ON = the sound is off), `SkipLargeVideos` (default ON: pixels of the video > pixels of the
   monitor, checked when WMP reports state 3 playing because the size is 0 before; the player is hidden+muted until accepted),
   `ExcludeRaw` (default ON; RAW extensions are photos only when not excluded, shown only with a codec), `[Exclude] Count/FolderN`
-  (skipped by the scanner, the quick sampler, the cache load and the picker via `ItemAllowed`/`IsExcludedPath`); committed and pushed
+  (skipped by the scanner, the quick sampler, the cache load and the picker via `ItemAllowed`/`IsExcludedPath`)
 - Version 1.1.1.1 (4 numbers; the request said "1.1.1.1.1" - a Windows version resource has only four): shown in the settings title and the window title;
   `VerInfo_IncludeVerInfo` is false in the dproj so the IDE does not add a second version resource
 
 - Settings are ONE form with 4 tabs (`MyScreenSaver_SettingsForm`; the dialogs `uFiltersForm` / `uInfoFieldsForm` are gone): Media collections
   (collections + excluded folders), Filters (formerly "File types": photos/videos, silent, skip large, exclude RAW, exclude subfolders by pattern), Play (time, transition,
   active rule (radio group), rule parameters), Information (fields + own EXIF tags); language combo above the tabs;
-  one Save/Cancel for everything; committed and pushed. Open question: the transition and the rule parameters (place/tolerance)
+  one Save/Cancel for everything. Open question: the transition and the rule parameters (place/tolerance)
   stayed on the Play tab because they had no other tab
 
 - Overlay (5th tab "Наложение"/"Overlay"): same field list as Information (+ own EXIF tags; `TInfoCustomTag.Overlay`), `[Overlay]` in the INI:
   `Fields=`, `Position=topleft..bottomright`, `FontName`, `FontSize`, `ShowNames`; defaults: only `file`, bottom right, Segoe UI 10 pt, names off; `BuildFieldText(AOverlay)` in the viewer
   serves both the info dialog and the overlay; the place name for the overlay comes from the cache, otherwise a background lookup updates it;
-  tested on a photo (with GPS/place) and on a video; committed and pushed
+  tested on a photo (with GPS/place) and on a video
 
 - Information dialog = the dialog of actions: three buttons under the text with Delphi-style accelerators in the captions - "&Share..." (ru "Поделиться... (&S)"), "&Delete" (only enabled for local / network files), "&Close" (the user said: "shortcuts" means `&Share`, not "Share (S)"; Windows may show the underline only while Alt is held), so Alt+S / D / C work through the VCL, and plain S / D / C through `HandleKey`; `HandleKey` handles S / D / C FIRST when `FInfoShown` (no Ctrl / Alt; Ctrl+C still copies the text), so S is not the sound key and C is not the settings key then (Share..., Delete, Close = only closes the dialog like the I key): Share... (opens `MyScreenSaver_ShareDialog`: a separate button per action: E-mail, Telegram, WhatsApp, Facebook,
   Copy image (photos only), Copy full path, Copy file name; centered over the viewer); Delete sits one button width to the right of Share and Delete
   (confirmation, default No; Recycle Bin, network files permanent; only local/network files; forgets the file in the catalog
   (`TMediaCatalog.Remove`) and the history, then goes to the next slide). The `P` shortcut is removed. Tested: share dialog list, copy file name, copy image,
-  copy path, delete on temp files; committed and pushed (`479c0cb`)
+  copy path, delete on temp files
 - LESSON: in Delphi 13 `TBitBtn` is NOT a `TButton` (`Sender as TButton` raises "Invalid class typecast"): use `Sender as TComponent` for `Tag`; click every kind of control after changing its class
 - TESTING LESSON 2: SendKeys goes to the FOREGROUND window: if `AppActivate` fails, STOP (my keys once reached the user's own running viewer and probably pressed E-mail in its share dialog)
 - TESTING LESSON: never press the e-mail/share buttons in automated tests (MAPI opens the user's mail client: Thunderbird compose window opened once)
 
 - Form units (MyScreenSaver_SettingsForm, MyScreenSaver_Viewer, MyScreenSaver_Preview, MyScreenSaver_Overlay, MyScreenSaver_ShareDialog; NOT MyScreenSaver_InfoDialog, which has a real DFM): `{$R *.DFM}` after `implementation`, a minimal `.dfm` for each (the forms are still built in code:
   `CreateNew`, the dfm is never loaded), `{FormName}` comments in the dpr, `<Form>`/`<FormType>dfm</FormType>` in the dproj; the classes TSettingsForm, TPreviewForm and TShareForm
-  were moved from the implementation to the interface section (the IDE designer needs them there); committed and pushed (`479c0cb`)
+  were moved from the implementation to the interface section (the IDE designer needs them there)
 
-- Look (commit `479c0cb`): ALL buttons have the default height 25 (TBitBtn and TButton); the info text font is configurable (Information tab: font + size, `[Info] FontName/FontSize`, default Consolas 11);
+- Look: ALL buttons have the default height 25 (TBitBtn and TButton); the info text font is configurable (Information tab: font + size, `[Info] FontName/FontSize`, default Consolas 11);
   the field lists (Information, Overlay) have 3 columns (`TCheckListBox.Columns`, they fill down the columns first; the Information list fills the tab, the Overlay list has 9 rows);
   both lists of the Media tab are 120 px, the settings form is 660 x 512 (no empty space at the bottom)
 - LESSON: `GetFormImage` of a multi-column list box does not show the columns: take screenshots with `PrintWindow(hwnd, dc, 2)` of the window found by `EnumWindows` for the process id
@@ -184,7 +183,7 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
   `WS_CAPTION or WS_THICKFRAME` with `SetWindowLongPtr` and sizes the window to its monitor (`SWP_FRAMECHANGED`), WITHOUT recreating the window (a `BorderStyle` change would recreate it and the WMP
   control); the old placement is kept in `FSavedPlacement` (`GetWindowPlacement`, a maximized window is restored first) and is set back when the full screen is switched off. Applied at `DoShow` and after the
   settings dialog; the key F11 switches it and saves the choice (`Settings.Save`). In the screensaver mode F11 is just a key that ends it
-- Esc in the standalone viewer asks "Close the application?" with THREE buttons (2026-12-05): "&Quit" (default, Alt+Q or Q; ru "Выход (&Q)"), "&Continue" (Alt+C or C; Esc = this button too; ru "Продолжить (&C)"), "&Pause" (Alt+P or P; ru "Пауза (&P)"): `AskExitChoice` / `TExitChoice` in `MyScreenSaver_Viewer` (a `CreateMessageDialog` with Yes / No / Ignore, renamed and widened; Esc maps to the No button), Continue ALWAYS resumes (also when the show was paused by Space before the question; the badge is hidden); Pause leaves `FPaused` set with the "Paused" badge (`SetPauseBar(True)`), Space resumes. Checked on screen as a standalone dialog only, not committed yet. Before: `ConfirmExit` (`FBusy` is set so the keys go to the box; while the question is open the slideshow stands still: `FPaused` is set, the timer is off and a video is paused; "No" resumes (a photo gets its full time again, a video continues), a slideshow paused by the user stays paused); Esc with the information dialog open still closes only
+- Esc in the standalone viewer asks "Close the application?" with THREE buttons (2026-12-05): "&Quit" (default, Alt+Q or Q; ru "Выход (&Q)"), "&Continue" (Alt+C or C; Esc = this button too; ru "Продолжить (&C)"), "&Pause" (Alt+P or P; ru "Пауза (&P)"): `AskExitChoice` / `TExitChoice` in `MyScreenSaver_Viewer` (a `CreateMessageDialog` with Yes / No / Ignore, renamed and widened; Esc maps to the No button), Continue ALWAYS resumes (also when the show was paused by Space before the question; the badge is hidden); Pause leaves `FPaused` set with the "Paused" badge (`SetPauseBar(True)`), Space resumes. Checked on screen as a standalone dialog only. Before: `ConfirmExit` (`FBusy` is set so the keys go to the box; while the question is open the slideshow stands still: `FPaused` is set, the timer is off and a video is paused; "No" resumes (a photo gets its full time again, a video continues), a slideshow paused by the user stays paused); Esc with the information dialog open still closes only
   the dialog; in the screensaver mode Esc closes at once. The window's own close button closes at once (not asked for). Not tested on screen by me
 
 ## Single instance and the Filters tab
@@ -216,7 +215,7 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
   `alNone` controls so that the bounding box starts at 0 (+ Padding): the positions in `Arrange` start at 0 and the margins are the `Padding`. A throwaway console program (compile the unit, `Create`, `Arrange`, print the sizes, never `Show`)
   checks that a DFM loads and gives numbers without opening a window on the user's desktop (it was in the scratchpad)
 
-## Back history (v2.0.0.x, `d0dd082`)
+## Back history (v2.0.0.x)
 
 - Setting `[General] HistorySize` (default 100, 0..100000, 0 = no back history): Play tab, row "Back (←), files" under the slide transition (the rest of the tab moved down by 32). The in-memory
   `FHistory` keeps `HistorySize + 1` files
@@ -238,7 +237,7 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
   "Clear shown", "Clear all" (asks first; stops the scan, deletes the caches, scans again)
 - Not verified on screen by me: all of the above (the user was to check the transition cancel, the counters, the notice at the first start, places after a restart)
 
-## State at the end of the session of 2026-12-05 (NOT committed: `MyScreenSaver_Viewer.pas`, `build.bat`, this file; last commit `06a2670`)
+## State after the session of 2026-12-05 (version 3.0.0.3)
 
 - Esc in the standalone viewer: a 3-button question Quit / Continue / Pause (`AskExitChoice`); Continue ALWAYS resumes (also after a pause by Space); Pause keeps the show on hold with the "Paused" badge
 - `HideInfo(AResume)`: `GoNext`, `GoPrev`, `DeleteCurrentFile` use `HideInfo(False)` (see the next section)
