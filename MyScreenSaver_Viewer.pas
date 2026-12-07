@@ -27,6 +27,8 @@ type
     FGoingBack: Boolean;         // the user goes to the previous slide
     FPendingVideo: string;       // a video waits until the photo has faded to black
     FWaitingOpen: Boolean;       // a video is opened and its size is checked before it plays
+    FVideoFailRun: Integer;      // videos in a row that were skipped / did not play (photos are preferred then)
+    FVideoStarting: Boolean;    // a video was started and WMP has not reported "playing" yet (watchdog)
     FSkips: Integer;             // videos skipped in a row because they are too large
     FVideoHost: TPanel;
     FPlayer: TWindowsMediaPlayer;
@@ -82,6 +84,7 @@ type
     procedure TimerTick(Sender: TObject);
     procedure PlayerStateChange(ASender: TObject; ANewState: Integer);
     function CheckVideoSize: Boolean;
+    procedure MarkVideoSkipped;
     function BuildFieldText(AOverlay: Boolean): string;
     function OverlayConfigured: Boolean;
     procedure UpdateOverlay;
@@ -158,6 +161,7 @@ var
 
 const
   MaxFailures = 25;
+  VideoStartTimeoutMs = 6000;   // a video that does not start playing within this time is skipped
 
 procedure LoadOrientedPicture(APicture: TPicture; const APath: string; AOrientation: Integer);
 var
@@ -743,9 +747,25 @@ end;
 
 { ---- navigation ---- }
 
+{ A video that was skipped (too large, cannot be played, did not start in time) is counted as shown. Otherwise its
+  counter stays 0 and the even random order (level 0) picks it again and again: when all photos were shown
+  once, only such videos are left at level 0 and the screen stays black. }
+procedure TViewerForm.MarkVideoSkipped;
+begin
+  FVideoStarting := False;
+  Inc(FVideoFailRun);
+  if FHasCurrent and (FCurrentItem.Kind = mkVideo) and not FCurrentMarked then
+  begin
+    MarkShown(FCurrentItem.Location);
+    FCurrentMarked := True;
+  end;
+end;
+
 procedure TViewerForm.TimerTick(Sender: TObject);
 begin
   FUserNav := False;
+  if FVideoStarting then
+    MarkVideoSkipped;   // the start watchdog fired: the video never played
   FTimer.Enabled := False;
   GoNext;
 end;
@@ -885,6 +905,7 @@ end;
 procedure TViewerForm.GoNext;
 var
   vItem: TMediaItem;
+  vTry: Integer;
 begin
   RestoreHistory;
   FAppendHistory := False;
@@ -910,6 +931,23 @@ begin
     FTimer.Interval := Cardinal(IfThen(FCatalog.Scanning, 200, 1500));
     FTimer.Enabled := True;
     Exit;
+  end;
+  // several videos in a row did not play: show photos (a video is still tried now and then)
+  if (FVideoFailRun >= 3) and (Random(10) <> 0) then
+  begin
+    for vTry := 1 to 30 do
+    begin
+      if (vItem.Kind <> mkVideo) or not PickMedia(FCatalog, vItem) then
+        Break;
+    end;
+    if vItem.Kind = mkVideo then
+    begin
+      // only unplayed videos are left at the current level of the even random order: let the photos in
+      SetShownLevel(ShownLevel + 1);
+      for vTry := 1 to 30 do
+        if (vItem.Kind <> mkVideo) or not PickMedia(FCatalog, vItem) then
+          Break;
+    end;
   end;
   FHistory.Add(vItem);
   FAppendHistory := Settings.HistorySize > 0;   // written to history.cache when it is really shown
@@ -1042,6 +1080,7 @@ var
 begin
   FPendingVideo := '';
   FWaitingOpen := False;
+  FVideoStarting := False;
   vItem := FHistory[FHistPos];
   FTimer.Enabled := False;
   FPlayer.controls.stop;
@@ -1054,6 +1093,7 @@ begin
   end;
   if (vPath = '') or not FileExists(vPath) then
   begin
+    MarkShown(vItem.Location);   // counted, so that the even random order does not pick it again and again
     Inc(FFailures);
     FHistory.Delete(FHistPos);
     Dec(FHistPos);
@@ -1071,6 +1111,7 @@ begin
     end;
     FFailures := 0;
   except
+    MarkShown(vItem.Location);   // a file that cannot be shown is counted too
     Inc(FFailures);
     FHistory.Delete(FHistPos);
     Dec(FHistPos);
@@ -1167,8 +1208,7 @@ end;
 { A photo fades to black before the video starts (the video window cannot be blended). }
 procedure TViewerForm.ShowVideo(const APath: string);
 begin
-  if FOverlay <> nil then
-    FOverlay.HideOverlay;   // it is shown again when the video plays
+  UpdateOverlay;   // the file name is shown at once, also when the video turns out not to be playable
   if (Settings.Transition <> teNone) and FView.Visible and FView.HasPicture and not FVideoHost.Visible then
   begin
     FPendingVideo := APath;
@@ -1203,9 +1243,12 @@ begin
   FPlayer.settings.autoStart := True;
   FPlayer.URL := APath;
   FPlayer.controls.play;
-  // the next file is chosen when playback ends; the timer is a safety net
+  // Watchdog: the screen is black until the video plays. A file WMP cannot play (missing codec) may raise
+  // neither an error nor "ended", so if "playing" is not reported in time the next file is chosen.
+  // Once it plays (PlayerStateChange) the timer becomes the 6 hour safety net; the next file is chosen when playback ends.
+  FVideoStarting := True;
   FTimer.Enabled := False;
-  FTimer.Interval := 6 * 60 * 60 * 1000;
+  FTimer.Interval := VideoStartTimeoutMs;
   FTimer.Enabled := not (FPaused or FInfoShown);
 end;
 
@@ -1263,6 +1306,7 @@ begin
     if (vW > 0) and (vH > 0) and (Int64(vW) * vH > Int64(Monitor.Width) * Monitor.Height) then
     begin
       Result := False;   // too large: skipped
+      MarkVideoSkipped;
       FPlayer.controls.stop;
       Inc(FSkips);
       if (FHistPos >= 0) and (FHistPos < FHistory.Count) then
@@ -1288,11 +1332,23 @@ procedure TViewerForm.PlayerStateChange(ASender: TObject; ANewState: Integer);
 begin
   // 3 = wmppsPlaying: the size of the video is known
   if ANewState = 3 then
+  begin
     if CheckVideoSize then
     begin
       FitVideo;
       UpdateOverlay;   // the duration and the size of the video are known now
-    end;
+      FVideoFailRun := 0;
+      if FVideoStarting then
+      begin
+        FVideoStarting := False;   // it plays: the watchdog is replaced by the safety net timer
+        FTimer.Enabled := False;
+        FTimer.Interval := 6 * 60 * 60 * 1000;
+        FTimer.Enabled := not (FPaused or FInfoShown);
+      end;
+    end
+    else
+      FVideoStarting := False;   // too large: CheckVideoSize armed the timer for the next file
+  end;
   // 8 = wmppsMediaEnded
   if (ANewState = 8) and not FPaused and not FInfoShown then
   begin
@@ -1304,6 +1360,8 @@ end;
 
 procedure TViewerForm.PlayerError(Sender: TObject);
 begin
+  if FVideoStarting or FWaitingOpen then
+    MarkVideoSkipped;   // it cannot be played
   if FHasCurrent and not FPaused then
   begin
     FTimer.Enabled := False;

@@ -17,7 +17,7 @@ Windows screensaver (.scr) and standalone photo/video viewer, built from
 
 ## Build
 
-`build.bat` (version 3.0.0.3, set BY HAND in `MyScreenSaverVersion.rc`, see "Version number") -> single **64-bit** `MyScreenSaver.exe` plus identical copy `MyScreenSaver.scr` in the project root
+`build.bat` (version 3.0.0.4, set BY HAND in `MyScreenSaverVersion.rc`, see "Version number") -> single **64-bit** `MyScreenSaver.exe` plus identical copy `MyScreenSaver.scr` in the project root
 (built with `msbuild MyScreenSaver.dproj` Release/Win64, not dcc64: build.bat deletes `MyScreenSaver.res` first so the icon/manifest/version always come from the dproj; since 2026-12-05 EVERYTHING is written in the project folder: `/p:DCC_ExeOutput`, `DCC_DcuOutput`, `DCC_BplOutput`, `DCC_DcpOutput`, `DCC_ResourceOutput`, `DCC_ObjOutput`, `DCC_BpiOutput`, `DCC_HppOutput`, `DelphiHPPOutputPath` are all `%~dp0.`; the exe is built in place and `build.bat` only copies it to the .scr. The IDE library settings of this machine point `DCC_ResourceOutput` / package output to `P:\Bin\Win64` (a drive that may not exist: MSB3191 "Unable to create directory"), that is why every output property is overridden; if a build locks (running exe) msbuild now fails instead of printing "Built". The `Directory not found: P:\Bin\Win64` / `P:\Bin\Res` hints came from the IDE library search path (registry, NOT from the dproj / dpr): `build.bat` overrides `DelphiLibraryPath` with `%BDS%\lib\Win64\release;%BDS%\Imports;%BDS%\include` (`%%3B` for the semicolons in a batch file), so the build prints no hints). User wants only one 64-bit exe, no separate 32-bit.
 `build.bat` prints "Built" even if the final `copy` fails because a running instance locks the exe - check the
 exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change seems to have no effect.
@@ -144,7 +144,7 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 ## Version number (set by hand since 2026-11-15)
 
 - The user's decision (after three automatic schemes: commit count, days since 2026-11-01, a counter per commit with code changes - all REMOVED): the version is set BY HAND every time, "forget any automation".
-  It is 3.0.0.3 now (3.0.0.2 before the three-button Esc question, the HideInfo fix and the build.bat output change; 3.0.0.1 before the sound key S and the hiding of the mouse pointer). Edit `MyScreenSaverVersion.rc` (4 places: `FILEVERSION`, `PRODUCTVERSION`, the strings `FileVersion` and `ProductVersion`); `build.bat` only compiles it with brcc32.
+  It is 3.0.0.4 now (3.0.0.3 before the black-screen fix of 2026-12-07; NEVER bump it on my own: only when the user explicitly asks, I may only suggest it; 3.0.0.2 before the three-button Esc question, the HideInfo fix and the build.bat output change; 3.0.0.1 before the sound key S and the hiding of the mouse pointer). Edit `MyScreenSaverVersion.rc` (4 places: `FILEVERSION`, `PRODUCTVERSION`, the strings `FileVersion` and `ProductVersion`); `build.bat` only compiles it with brcc32.
   The generated `MyScreenSaverBuild.inc` and the version code of `build.bat` are gone; `release_to_github.bat` reads `FileVersion` from the .rc
 - `brcc32` 5.40 GARBLES a version string whose length with the closing zero is odd, i.e. a string with an EVEN number of characters (the exe showed `2.0.0.15:InternalName`): write such a string with an
   explicit zero at the end, e.g. `"3.0.0.10\0"` (the comment in the .rc says so). Strings like `3.0.0.1` or `3.0.0.100` are fine
@@ -242,9 +242,19 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 - Esc in the standalone viewer: a 3-button question Quit / Continue / Pause (`AskExitChoice`); Continue ALWAYS resumes (also after a pause by Space); Pause keeps the show on hold with the "Paused" badge
 - `HideInfo(AResume)`: `GoNext`, `GoPrev`, `DeleteCurrentFile` use `HideInfo(False)` (see the next section)
 - `build.bat`: builds EVERYTHING in the project folder (all `DCC_*Output` properties and `DelphiLibraryPath` overridden because the IDE settings of this machine point to the missing drive `P:`), no hints; verified: it builds and writes the exe and the scr; the new exe was NOT run
-- This session worked in `D:\git\MyScreenSaver` (the `A:` drive of the earlier notes was not reachable); check which checkout is the current one before editing
+- The project is at `A:\git\MyScreenSaver` now (the 2026-12-05 session used a `D:` checkout); check which checkout is the current one before editing
 - Not verified on screen: the Esc dialog inside the viewer (only as a standalone dialog), the delete fix below
 - Old `u*.dcu` files (before the renames) lie in the project folder: ignored by git, can be deleted
+
+## Black screen after the first photo (2026-12-07, version 3.0.0.4)
+
+- Report: on another machine the screensaver shows the first photo, then the screen is black; Next / Previous do not help; Esc closes. The folder `A:\git\MyScreenSaver\MyScreenSaver\` (untracked, never commit it) is a copy of that machine's `%APPDATA%\MyScreenSaver` (ini + 4 caches)
+- Diagnosis from the caches: 59,410 photos + 2,310 videos (mostly .mp4, also .mov / .mpg / .avi); `history.cache` had 208 videos of its last 212 files. Cause: the even random order (`TRandomRule`, `ShownLevel` starts at 0 on every run) picks only files whose counter in `shown.cache` is <= the level. All photos had been shown once, so only 149 videos + 1 photo were left at level 0. A video is counted only when it becomes visible, so videos that are skipped (`SkipLargeVideos`), unplayable or never start stayed at 0 forever: every pick fades the photo to black and is skipped, Next / Previous pick another of them
+- Why the videos fail on that machine is NOT known (suspects: missing codec such as HEVC / N edition without media pack; large videos skipped by the filter). Ask the user which file names appear during the black periods (the overlay shows them now) and the extensions
+- Fixes (`MyScreenSaver_Viewer`): `MarkVideoSkipped` counts a video as shown when it is too large (`CheckVideoSize`), raises a player error (`PlayerError`) or does not start (watchdog); `ShowCurrent` counts a missing / unloadable file (`MarkShown`); `StartVideo` arms a start watchdog `VideoStartTimeoutMs` = 6 s in `FTimer` (`FVideoStarting`), replaced by the 6 h safety timer when WMP reports state 3 (playing) and the size check passes; `FVideoFailRun`: after 3 skipped videos in a row `GoNext` re-picks (up to 30 times, then raises `ShownLevel` by one so photos are eligible) to prefer photos, but lets a video through 1 time in 10; a played video resets the counter
+- `ShowVideo` no longer hides the overlay: `UpdateOverlay` shows the file name at once, also when the video never plays
+- Compiled with `build.bat`, NOT verified on screen and NOT verified on the failing machine
+- Process notes: `CLAUDE.md` was created (it points to this handoff, holds the rules and the pitfalls); the version bump rule is in it and in the user's feedback (the user had to repeat it); commit `7f4ace0` (not pushed)
 
 ## Info dialog and the slide timer (2026-12-05)
 
