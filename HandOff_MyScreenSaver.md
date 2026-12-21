@@ -144,7 +144,7 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 ## Version number (set by hand since 2026-11-15)
 
 - The user's decision (after three automatic schemes: commit count, days since 2026-11-01, a counter per commit with code changes - all REMOVED): the version is set BY HAND every time, "forget any automation".
-  It is 3.0.0.4 now (3.0.0.3 before the black-screen fix of 2026-12-07; NEVER bump it on my own: only when the user explicitly asks, I may only suggest it; 3.0.0.2 before the three-button Esc question, the HideInfo fix and the build.bat output change; 3.0.0.1 before the sound key S and the hiding of the mouse pointer). Edit `MyScreenSaverVersion.rc` (4 places: `FILEVERSION`, `PRODUCTVERSION`, the strings `FileVersion` and `ProductVersion`); `build.bat` only compiles it with brcc32.
+  It is 3.0.0.5 now (3.0.0.4 before the menu / double click / unplayable list / power changes of 2026-12-21; 3.0.0.3 before the black-screen fix of 2026-12-07; NEVER bump it on my own: only when the user explicitly asks, I may only suggest it; 3.0.0.2 before the three-button Esc question, the HideInfo fix and the build.bat output change; 3.0.0.1 before the sound key S and the hiding of the mouse pointer). Edit `MyScreenSaverVersion.rc` (4 places: `FILEVERSION`, `PRODUCTVERSION`, the strings `FileVersion` and `ProductVersion`); `build.bat` only compiles it with brcc32.
   The generated `MyScreenSaverBuild.inc` and the version code of `build.bat` are gone; `release_to_github.bat` reads `FileVersion` from the .rc
 - `brcc32` 5.40 GARBLES a version string whose length with the closing zero is odd, i.e. a string with an EVEN number of characters (the exe showed `2.0.0.15:InternalName`): write such a string with an
   explicit zero at the end, e.g. `"3.0.0.10\0"` (the comment in the .rc says so). Strings like `3.0.0.1` or `3.0.0.100` are fine
@@ -291,3 +291,13 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 - Passwords of collections are stored in the INI in plain text
 - Testing UI by `SendKeys` is unreliable because the user works on the same machine; ask the user to verify visually
 - The latest changes (selectable info text, double click, keywords line) were tested on screen by the user: OK
+
+## Mouse, menu, unplayable list, power (2026-12-21, branch feature/menu-dblclick-unplayable-list, version 3.0.0.5)
+
+- Standalone viewer only: double click = F11 (`ToggleFullScreen`; `DoubleClickToggle` ignores a second report within 500 ms because both `AppMessage` (two WM_LBUTTONDOWN close in time, or WM_LBUTTONDBLCLK) and the WMP `OnDoubleClick` event can report the same click); right click = context menu (`RequestContextMenu` posts `WM_SHOWVIEWERMENU`, `ShowContextMenu` builds a `TPopupMenu`; items: Pause/Resume, Previous, Next, Information, Video sound (checked), Full screen (checked), Settings, Share, Delete file, Open unplayable list, Open cache folder, Exit; the key is shown after a tab; Share / Delete open the information dialog first so the slideshow stands still). The screensaver mode is unchanged (any click ends it)
+- Shown counters: `TryRule` (`MyScreenSaver_Rules`) now calls `ResetShown` when every allowed file was shown (instead of only raising the level), so the "shown N" number of the cache line goes back to 0 for the new round
+- `unplayable.txt` in `%APPDATA%\MyScreenSaver\` (`ReportUnplayable` in `MyScreenSaver_Media`): locations of videos that raised a player error or did not start within 6 s, and files that raised an exception while being shown; no duplicates (case-insensitive), natural sort (`StrCmpLogicalW`), rewritten on each new entry. Too-large videos (filter) and missing files are NOT listed (a missing share would flood it); entries are never removed
+- `WM_POWERBROADCAST` (`PBT_APMSUSPEND` / `PBT_APMSTANDBY`) in `TViewerForm`: `Application.Terminate` at once (exe and scr; open dialogs end with their message loops)
+- Version bumped to 3.0.0.5 by the user's request. Compiled with `build.bat`; this round is DONE
+- Still to verify on screen by the user: double click (photo and video), right-click menu on photo and video (Share / Delete via the info dialog), the "shown" number going to 0 after a full round, `unplayable.txt` contents, exit on a real sleep / hibernate (exe and scr)
+- State: all of this is on branch `feature/menu-dblclick-unplayable-list`, NOT committed yet (waiting for the user's OK of the commit message); never pushed

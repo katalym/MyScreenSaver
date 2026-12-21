@@ -8,7 +8,7 @@
 
 Скринсейвер Windows и просмотрщик фото/видео (Delphi 13, VCL, 64 бита, без баз данных).
 Интерфейс на русском и английском языках.
-Версия **3.0.0.3** (задаётся вручную в `MyScreenSaverVersion.rc`, видна в окне настроек, в заголовке окна и в
+Версия **3.0.0.5** (задаётся вручную в `MyScreenSaverVersion.rc`, видна в окне настроек, в заголовке окна и в
 свойствах файла).
 Требования: `C:\Claude\Screensaver\Требования_к_приложению.md`.
 
@@ -47,8 +47,12 @@ build.bat
 Пробел — пауза · **S** — звук видео включить / выключить (в `.exe` и в скринсейвере — скринсейвер не закрывается, выбор запоминается; пока видео идёт без
 звука, внизу экрана всё время написано «Звук выключен»; при включении звука надпись исчезает) · **I** — окно информации о файле · ← — предыдущий (сколько файлов можно пролистать назад — настройка «Назад (←), файлов», по умолчанию 100;
 история хранится между запусками) · → — следующий · **F11** — полный экран (только в отдельном просмотрщике `.exe`) · Esc — выход (при открытом окне
-информации закрывает только его; в отдельном просмотрщике `.exe` спрашивает «Закрыть приложение?» (кнопки «Да» / «Нет»: клавиши **Y** / **N** или **Alt+Y** / **Alt+N**, по умолчанию «Да»; такие же кнопки у вопросов об удалении файла и очистке кэша); пока вопрос открыт,
+информации закрывает только его; в отдельном просмотрщике `.exe` спрашивает «Закрыть приложение?» (кнопки «Выход» / «Продолжить» / «Пауза»: клавиши **Q** / **C** / **P** или **Alt+Q** / **Alt+C** / **Alt+P**, по умолчанию «Выход», Esc = «Продолжить»; у вопросов об удалении файла и очистке кэша кнопки «Да» / «Нет»: **Y** / **N**); пока вопрос открыт,
 смена файлов и воспроизведение видео остановлены).
+
+Мышь (только в отдельном просмотрщике `.exe`): **двойной щелчок** — полный экран, как **F11**; **правая кнопка** — меню с теми же действиями (пауза, назад, вперёд,
+информация, звук видео, полный экран, настройки, поделиться, удалить файл, открыть список непроигрываемых файлов, открыть папку кэша, выход). В скринсейвере любой щелчок его закрывает.
+При переходе компьютера в сон или гибернацию просмотрщик и скринсейвер закрываются сразу, без вопросов.
 
 Окно информации — отдельное окно с заголовком: его можно перетащить на экране и на другой монитор, в следующий раз оно
 откроется там же (EXIF, GPS и название места, теги, путь, размер, разрешение…; текст можно выделять и копировать,
@@ -110,10 +114,12 @@ build.bat
   коллекция доступна), даты и GPS читаются в фоне. Если в файле нет версии или она другая, файл удаляется и создаётся
   заново (об этом выводится сообщение). Первый запуск без кэша: пока список строится, показываются случайные фото.
 - `shown.cache` — сколько раз показан каждый файл (`файл<TAB>число`). Файл считается показанным, когда он показан
-  целиком и показ переходит к другому.
+  целиком и показ переходит к другому. Когда показаны все файлы, счётчики сбрасываются в 0 и начинается новый круг.
 - `places.cache` — названия мест (по-английски и по-русски) для координат с точностью до 4 знаков: повторные
   запросы в OpenStreetMap не нужны, в том числе после перезапуска.
 - `history.cache` — файлы, показанные ранее (для клавиши ←; их число — настройка «Назад (←), файлов»).
+- `unplayable.txt` — список файлов, которые не удалось проиграть или показать (видео с ошибкой плеера или не начавшиеся за 6 секунд): по одному пути в строке, без повторов, отсортирован.
+  Слишком большие видео (фильтр) и отсутствующие файлы в него не попадают; записи сами не удаляются.
 
 Сбросить кэш можно кнопками в окне информации или удалением файлов.
 
@@ -156,7 +162,7 @@ build.bat
 
 Windows screensaver and photo/video viewer (Delphi 13, VCL, 64-bit, no database).
 The user interface is available in Russian and English.
-Version **3.0.0.3** (set by hand in `MyScreenSaverVersion.rc`, shown in the settings dialog, the window title and the
+Version **3.0.0.5** (set by hand in `MyScreenSaverVersion.rc`, shown in the settings dialog, the window title and the
 file properties).
 Requirements: `C:\Claude\Screensaver\Требования_к_приложению.md` (Russian).
 
@@ -196,8 +202,12 @@ the mouse moves; while a dialog is open (information, a question, the settings) 
 Space — pause · **S** — switch the sound of the videos on / off (in the `.exe` and in the screensaver, which does not end, the choice is remembered;
 while a video plays without sound, "Sound is off" is shown at the bottom of the screen all the time and it disappears when the sound is switched on) · **I** — the file information dialog · ← — previous (how many files you can go back through is the setting "Back (←), files", 100 by default; the history
 is kept between runs) · → — next · **F11** — full screen (the standalone viewer `.exe` only) · Esc — exit (with the information dialog open it
-closes only the dialog; in the standalone viewer `.exe` it asks "Close the application?" (buttons "Yes" / "No": keys **Y** / **N** or **Alt+Y** / **Alt+N**, "Yes" is the default; the questions about deleting a file and clearing the cache have the same buttons); while the question is open,
+closes only the dialog; in the standalone viewer `.exe` it asks "Close the application?" (buttons "Quit" / "Continue" / "Pause": keys **Q** / **C** / **P** or **Alt+Q** / **Alt+C** / **Alt+P**, "Quit" is the default, Esc = "Continue"; the questions about deleting a file and clearing the cache have the buttons "Yes" / "No": **Y** / **N**); while the question is open,
 the change of files and the playing of a video are stopped).
+
+Mouse (the standalone viewer `.exe` only): a **double click** switches the full screen, like **F11**; the **right button** opens a menu with the same actions (pause, previous, next,
+information, video sound, full screen, settings, share, delete file, open the list of unplayable files, open the cache folder, exit). In the screensaver any click ends it.
+When the computer goes to sleep or hibernates, the viewer and the screensaver exit at once, without any question.
 
 The information dialog is a window of its own with a caption: it can be dragged over the screen and to another monitor,
 and it opens at the same place the next time (EXIF, GPS and place name, tags, path, size, resolution…; the text can be selected and
@@ -259,10 +269,12 @@ All cache files are in `%APPDATA%\MyScreenSaver\` (text, appended at the end; fo
   one, is deleted and built again (a message tells about it). First start without a cache: random photos are shown
   while the list is being built.
 - `shown.cache` — how many times each file was shown (`file<TAB>count`). A file counts as shown when it was shown
-  completely and the slideshow goes to another one.
+  completely and the slideshow goes to another one. When every file has been shown, the counters are reset to 0 and a new round starts.
 - `places.cache` — the place names (in English and in Russian) for coordinates of 4 decimals: no repeated requests
   to OpenStreetMap are needed, also after a restart.
 - `history.cache` — the files shown before (for the key ←; their number is the setting "Back (←), files").
+- `unplayable.txt` — the files that could not be played or shown (videos with a player error or that did not start within 6 seconds): one path per line, no duplicates, sorted.
+  Videos skipped only because they are too large (filter) and missing files are not listed; entries are never removed automatically.
 
 The caches can be reset with the buttons of the information dialog or by deleting the files.
 

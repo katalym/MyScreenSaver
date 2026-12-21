@@ -1,7 +1,7 @@
 # MyScreenSaver
 
 Delphi 13 (VCL, Win64) screensaver (`.scr`) and standalone photo/video viewer. No database, INI config in `%APPDATA%\MyScreenSaver\`.
-**Start every session by reading [HandOff_MyScreenSaver.md](HandOff_MyScreenSaver.md)**: it holds the full project knowledge (units, features, caches, build, version rules, lessons, open items). Keep it up to date when the project changes. User docs: `README.md`.
+**Start every session by reading [HandOff_MyScreenSaver.md](HandOff_MyScreenSaver.md)**: it holds the full project knowledge (units, features, caches, build, version rules, lessons, open items). Keep it up to date when the project changes. User docs: `README.md` (Russian and English parts): **keep it up to date with the app functionality** — whenever a change touches what the user sees or does (hotkeys, mouse, menus, dialogs, settings, caches / files in `%APPDATA%\MyScreenSaver`, behavior, version), update both language parts of `README.md` in the same round, together with the handoff.
 
 ## Rules
 - Language of chat, handoffs and documents: English (Russian only when the user asks).

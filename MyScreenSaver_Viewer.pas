@@ -9,6 +9,9 @@ uses
   Vcl.Controls, Vcl.Forms, Vcl.Clipbrd, Vcl.ExtCtrls, Vcl.StdCtrls, Vcl.Buttons, Vcl.Graphics, Vcl.Menus, Vcl.Imaging.pngimage,
   WMPLib, MyScreenSaver_Config, MyScreenSaver_Media, MyScreenSaver_SlideView, MyScreenSaver_Overlay, MyScreenSaver_ShareDialog, MyScreenSaver_InfoDialog;
 
+const
+  WM_SHOWVIEWERMENU = WM_APP + 1;   // posted by a right click: the context menu opens outside the message filter
+
 type
   TViewerMode = (vmStandalone, vmScreenSaver);
 
@@ -73,6 +76,11 @@ type
     FHasCurrent: Boolean;
     FStartPt: TPoint;
     FBlankForms: TList<TForm>;
+    FPopup: TPopupMenu;          // standalone viewer: the menu of the right click
+    FLastDownTick: UInt64;       // the previous left button press (a double click is two presses close in time)
+    FLastDownPos: TPoint;
+    FLastToggleTick: UInt64;     // double click -> full screen was done at this time (the same click can be reported twice)
+    FLastMenuTick: UInt64;
     procedure StartScan;
     procedure CacheResetNotice;
     procedure NoticeTimerTick(Sender: TObject);
@@ -84,7 +92,7 @@ type
     procedure TimerTick(Sender: TObject);
     procedure PlayerStateChange(ASender: TObject; ANewState: Integer);
     function CheckVideoSize: Boolean;
-    procedure MarkVideoSkipped;
+    procedure MarkVideoSkipped(AUnplayable: Boolean);
     function BuildFieldText(AOverlay: Boolean): string;
     function OverlayConfigured: Boolean;
     procedure UpdateOverlay;
@@ -133,6 +141,17 @@ type
     procedure DeleteCurrentFile;
     procedure OpenSettings;
     procedure CreateBlankForms;
+    procedure ToggleFullScreen;
+    procedure DoubleClickToggle;
+    procedure RequestContextMenu;
+    procedure ShowContextMenu;
+    function AddMenuItem(const ACaption: string; ACommand: Integer; AEnabled: Boolean = True;
+      AChecked: Boolean = False): TMenuItem;
+    procedure ContextMenuClick(Sender: TObject);
+    procedure PlayerDoubleClick(ASender: TObject; nButton, nShiftState: Smallint; fX, fY: Integer);
+    procedure PlayerMouseUp(ASender: TObject; nButton, nShiftState: Smallint; fX, fY: Integer);
+    procedure WMShowViewerMenu(var Msg: TMessage); message WM_SHOWVIEWERMENU;
+    procedure WMPowerBroadcast(var Msg: TMessage); message WM_POWERBROADCAST;
   protected
     procedure CreateParams(var Params: TCreateParams); override;
     procedure DoShow; override;
@@ -161,6 +180,22 @@ var
 
 const
   MaxFailures = 25;
+  // commands of the context menu
+  cmPause = 1;
+  cmPrev = 2;
+  cmNext = 3;
+  cmInfo = 4;
+  cmSound = 5;
+  cmFullScreen = 6;
+  cmSettings = 7;
+  cmShare = 8;
+  cmDelete = 9;
+  cmUnplayable = 10;
+  cmCacheFolder = 11;
+  cmExit = 12;
+  // WM_POWERBROADCAST: the system goes to sleep / hibernation
+  PbtApmSuspend = 4;
+  PbtApmStandby = 5;
   VideoStartTimeoutMs = 6000;   // a video that does not start playing within this time is skipped
 
 procedure LoadOrientedPicture(APicture: TPicture; const APath: string; AOrientation: Integer);
@@ -378,6 +413,8 @@ begin
   FPlayer.Align := alClient;
   FPlayer.OnPlayStateChange := PlayerStateChange;
   FPlayer.OnError := PlayerError;
+  FPlayer.OnDoubleClick := PlayerDoubleClick;
+  FPlayer.OnMouseUp := PlayerMouseUp;
   FPlayer.uiMode := 'none';
   FPlayer.enableContextMenu := False;
   FPlayer.settings.autoStart := True;
@@ -626,6 +663,7 @@ end;
 procedure TViewerForm.AppMessage(var Msg: TMsg; var Handled: Boolean);
 var
   vPt: TPoint;
+  vOnViewer: Boolean;
 begin
   if FBusy then
     Exit;
@@ -659,8 +697,43 @@ begin
         Handled := HandleKey(Word(Msg.wParam), (Msg.lParam and $40000000) <> 0);
       end;
     WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN:
-      if (FMode = vmScreenSaver) and not FInfoShown then
-        Close;
+      if FMode = vmScreenSaver then
+      begin
+        if not FInfoShown then
+          Close;
+      end
+      else if (Msg.message = WM_LBUTTONDOWN) and not FInfoShown then
+      begin
+        // a double click = two presses close in time and place (the window class of the video may not send WM_LBUTTONDBLCLK)
+        vOnViewer := (Msg.hwnd = Handle) or IsChild(Handle, Msg.hwnd);
+        if vOnViewer then
+        begin
+          if (FLastDownTick <> 0) and (GetTickCount64 - FLastDownTick <= GetDoubleClickTime) and
+            (Abs(Msg.pt.X - FLastDownPos.X) <= GetSystemMetrics(SM_CXDOUBLECLK)) and
+            (Abs(Msg.pt.Y - FLastDownPos.Y) <= GetSystemMetrics(SM_CYDOUBLECLK)) then
+          begin
+            FLastDownTick := 0;
+            DoubleClickToggle;
+          end
+          else
+          begin
+            FLastDownTick := GetTickCount64;
+            FLastDownPos := Msg.pt;
+          end;
+        end;
+      end;
+    WM_LBUTTONDBLCLK:
+      if (FMode = vmStandalone) and not FInfoShown and ((Msg.hwnd = Handle) or IsChild(Handle, Msg.hwnd)) then
+      begin
+        FLastDownTick := 0;
+        DoubleClickToggle;
+      end;
+    WM_RBUTTONUP:
+      if (FMode = vmStandalone) and not FInfoShown and ((Msg.hwnd = Handle) or IsChild(Handle, Msg.hwnd)) then
+      begin
+        RequestContextMenu;
+        Handled := True;
+      end;
     WM_MOUSEMOVE:
       if (FMode = vmScreenSaver) and not FInfoShown then
       begin
@@ -702,11 +775,7 @@ begin
       if FMode = vmStandalone then
       begin
         if not ARepeat then
-        begin
-          SetFullScreen(not FFullScreen);
-          Settings.FullScreen := FFullScreen;   // remembered
-          Settings.Save;
-        end;
+          ToggleFullScreen;   // remembered
       end
       else
         Close;   // the screensaver ends on any key
@@ -750,10 +819,12 @@ end;
 { A video that was skipped (too large, cannot be played, did not start in time) is counted as shown. Otherwise its
   counter stays 0 and the even random order (level 0) picks it again and again: when all photos were shown
   once, only such videos are left at level 0 and the screen stays black. }
-procedure TViewerForm.MarkVideoSkipped;
+procedure TViewerForm.MarkVideoSkipped(AUnplayable: Boolean);
 begin
   FVideoStarting := False;
   Inc(FVideoFailRun);
+  if AUnplayable and FHasCurrent and (FCurrentItem.Kind = mkVideo) then
+    ReportUnplayable(FCurrentItem.Location);   // unplayable.txt (a video that is only too large is not listed)
   if FHasCurrent and (FCurrentItem.Kind = mkVideo) and not FCurrentMarked then
   begin
     MarkShown(FCurrentItem.Location);
@@ -765,7 +836,7 @@ procedure TViewerForm.TimerTick(Sender: TObject);
 begin
   FUserNav := False;
   if FVideoStarting then
-    MarkVideoSkipped;   // the start watchdog fired: the video never played
+    MarkVideoSkipped(True);   // the start watchdog fired: the video never played
   FTimer.Enabled := False;
   GoNext;
 end;
@@ -1112,6 +1183,7 @@ begin
     FFailures := 0;
   except
     MarkShown(vItem.Location);   // a file that cannot be shown is counted too
+    ReportUnplayable(vItem.Location);
     Inc(FFailures);
     FHistory.Delete(FHistPos);
     Dec(FHistPos);
@@ -1306,7 +1378,7 @@ begin
     if (vW > 0) and (vH > 0) and (Int64(vW) * vH > Int64(Monitor.Width) * Monitor.Height) then
     begin
       Result := False;   // too large: skipped
-      MarkVideoSkipped;
+      MarkVideoSkipped(False);
       FPlayer.controls.stop;
       Inc(FSkips);
       if (FHistPos >= 0) and (FHistPos < FHistory.Count) then
@@ -1361,7 +1433,7 @@ end;
 procedure TViewerForm.PlayerError(Sender: TObject);
 begin
   if FVideoStarting or FWaitingOpen then
-    MarkVideoSkipped;   // it cannot be played
+    MarkVideoSkipped(True);   // it cannot be played
   if FHasCurrent and not FPaused then
   begin
     FTimer.Enabled := False;
@@ -1967,6 +2039,166 @@ begin
     end;
   HideInfo(False);   // not for the deleted file: GoNext starts the timer / the player of the next one
   GoNext;
+end;
+
+{ F11 and the double click: the standalone window goes to / comes back from the full screen; the choice is remembered. }
+procedure TViewerForm.ToggleFullScreen;
+begin
+  if FMode <> vmStandalone then
+    Exit;
+  SetFullScreen(not FFullScreen);
+  Settings.FullScreen := FFullScreen;
+  Settings.Save;
+end;
+
+{ The message filter and the events of the video player can both report the same double click: the second is ignored. }
+procedure TViewerForm.DoubleClickToggle;
+begin
+  if (FMode <> vmStandalone) or FBusy or FInfoShown then
+    Exit;
+  if GetTickCount64 - FLastToggleTick < 500 then
+    Exit;
+  FLastToggleTick := GetTickCount64;
+  ToggleFullScreen;
+end;
+
+procedure TViewerForm.PlayerDoubleClick(ASender: TObject; nButton, nShiftState: Smallint; fX, fY: Integer);
+begin
+  if nButton = 1 then
+    DoubleClickToggle;
+end;
+
+procedure TViewerForm.PlayerMouseUp(ASender: TObject; nButton, nShiftState: Smallint; fX, fY: Integer);
+begin
+  if nButton = 2 then
+    RequestContextMenu;
+end;
+
+{ The right click (the standalone viewer): the menu is opened from a posted message, not from the message filter. }
+procedure TViewerForm.RequestContextMenu;
+begin
+  if (FMode <> vmStandalone) or FBusy or FInfoShown then
+    Exit;
+  if GetTickCount64 - FLastMenuTick < 300 then
+    Exit;   // reported twice (message filter + player)
+  FLastMenuTick := GetTickCount64;
+  PostMessage(Handle, WM_SHOWVIEWERMENU, 0, 0);
+end;
+
+procedure TViewerForm.WMShowViewerMenu(var Msg: TMessage);
+begin
+  ShowContextMenu;
+end;
+
+function TViewerForm.AddMenuItem(const ACaption: string; ACommand: Integer; AEnabled, AChecked: Boolean): TMenuItem;
+begin
+  Result := TMenuItem.Create(FPopup);
+  Result.Caption := ACaption;
+  Result.Tag := ACommand;
+  Result.Enabled := AEnabled;
+  Result.Checked := AChecked;
+  if ACaption <> '-' then
+    Result.OnClick := ContextMenuClick;
+  FPopup.Items.Add(Result);
+end;
+
+{ The menu repeats the keys of the viewer (the key is written after the caption). }
+procedure TViewerForm.ShowContextMenu;
+var
+  vPt: TPoint;
+  vHasFile, vCanDelete: Boolean;
+begin
+  if (FMode <> vmStandalone) or FBusy or FInfoShown then
+    Exit;
+  if FPopup = nil then
+    FPopup := TPopupMenu.Create(Self);
+  FPopup.Items.Clear;
+  vHasFile := FHasCurrent and (FPendingVideo = '') and not FWaitingOpen;
+  vCanDelete := vHasFile and (FCurrentItem.SourceKind in [skLocal, skNetwork]);
+  AddMenuItem(IfThen(FPaused, L('Продолжить', 'Resume'), L('Пауза', 'Pause')) + #9 + 'Space', cmPause);
+  AddMenuItem(L('Назад', 'Previous') + #9 + L('Стрелка влево', 'Left'), cmPrev, FHistPos > 0);
+  AddMenuItem(L('Вперёд', 'Next') + #9 + L('Стрелка вправо', 'Right'), cmNext);
+  AddMenuItem('-', 0);
+  AddMenuItem(L('Информация...', 'Information...') + #9 + 'I', cmInfo, vHasFile);
+  AddMenuItem(L('Звук видео', 'Video sound') + #9 + 'S', cmSound, True, not Settings.SilentVideo);
+  AddMenuItem(L('Полный экран', 'Full screen') + #9 + 'F11', cmFullScreen, True, FFullScreen);
+  AddMenuItem(L('Настройки...', 'Settings...') + #9 + 'C', cmSettings);
+  AddMenuItem('-', 0);
+  AddMenuItem(L('Поделиться...', 'Share...'), cmShare, vHasFile);
+  AddMenuItem(L('Удалить файл...', 'Delete file...'), cmDelete, vCanDelete);
+  AddMenuItem('-', 0);
+  AddMenuItem(L('Открыть список непроигрываемых файлов', 'Open the list of unplayable files'), cmUnplayable,
+    FileExists(UnplayableListPath));
+  AddMenuItem(L('Открыть папку кэша', 'Open the cache folder'), cmCacheFolder);
+  AddMenuItem('-', 0);
+  AddMenuItem(L('Выход', 'Exit') + #9 + 'Esc', cmExit);
+  GetCursorPos(vPt);
+  HidePointer(False);
+  FBusy := True;   // the keys and the mouse belong to the menu; the command runs after it closes
+  try
+    FPopup.Popup(vPt.X, vPt.Y);
+  finally
+    FBusy := False;
+  end;
+end;
+
+procedure TViewerForm.ContextMenuClick(Sender: TObject);
+begin
+  case (Sender as TComponent).Tag of
+    cmPause:
+      TogglePause;
+    cmPrev:
+      begin
+        FUserNav := True;
+        FGoingBack := True;
+        GoPrev;
+      end;
+    cmNext:
+      begin
+        FUserNav := True;
+        GoNext;
+      end;
+    cmInfo:
+      ToggleInfo;
+    cmSound:
+      ToggleSound;
+    cmFullScreen:
+      ToggleFullScreen;
+    cmSettings:
+      OpenSettings;
+    cmShare, cmDelete:
+      begin
+        // the actions of the information dialog: the slideshow stands still while it is open
+        if not FInfoShown then
+          ToggleInfo;
+        if FInfoShown then
+        begin
+          if (Sender as TComponent).Tag = cmShare then
+            ShareButtonClick(FShareBtn)
+          else if FDeleteBtn.Enabled then
+            DeleteButtonClick(FDeleteBtn);
+        end;
+      end;
+    cmUnplayable:
+      ShellExecute(0, 'open', PChar(UnplayableListPath), nil, nil, SW_SHOWNORMAL);
+    cmCacheFolder:
+      OpenCacheClick(nil);
+    cmExit:
+      Close;
+  end;
+end;
+
+{ The system goes to sleep or hibernates: the viewer / screensaver ends at once, whatever is open (a question, the
+  settings, the information dialog: their message loops end with the application). }
+procedure TViewerForm.WMPowerBroadcast(var Msg: TMessage);
+begin
+  if (Msg.WParam = PbtApmSuspend) or (Msg.WParam = PbtApmStandby) then
+  begin
+    Application.Terminate;
+    Msg.Result := 1;
+  end
+  else
+    inherited;
 end;
 
 procedure TViewerForm.OpenSettings;

@@ -164,6 +164,10 @@ procedure SetShownLevel(ALevel: Integer);
 { Deletes both caches and the cached data (file list, date/GPS, places, shown counters).
   The scan threads must not run. }
 procedure ClearCacheData;
+{ The list of the files that could not be played / shown (unplayable.txt, one location per line, no duplicates,
+  sorted alphanumerically): the file is rewritten when a new location is reported. }
+procedure ReportUnplayable(const ALocation: string);
+function UnplayableListPath: string;
 function GetCacheStatus(ACatalog: TMediaCatalog): TCacheStatus;
 
 implementation
@@ -1857,7 +1861,58 @@ begin
   end;
 end;
 
+{ ---- the list of the files that could not be played (unplayable.txt) ---- }
+
+function StrCmpLogicalW(psz1, psz2: PWideChar): Integer; stdcall; external 'shlwapi.dll';
+
+var
+  GUnplayableLock: TCriticalSection;
+  GUnplayable: TStringList;
+  GUnplayableLoaded: Boolean;
+
+function UnplayableListPath: string;
+begin
+  Result := TPath.Combine(ExtractFilePath(TAppSettings.ConfigPath), 'unplayable.txt');
+end;
+
+function UnplayableCompare(AList: TStringList; AIndex1, AIndex2: Integer): Integer;
+begin
+  Result := StrCmpLogicalW(PChar(AList[AIndex1]), PChar(AList[AIndex2]));   // "a2" before "a10", case-insensitive
+end;
+
+procedure ReportUnplayable(const ALocation: string);
+var
+  vLine: string;
+begin
+  if ALocation = '' then
+    Exit;
+  GUnplayableLock.Enter;
+  try
+    try
+      if not GUnplayableLoaded then
+      begin
+        GUnplayableLoaded := True;
+        if FileExists(UnplayableListPath) then
+          for vLine in TFile.ReadAllLines(UnplayableListPath, TEncoding.UTF8) do
+            if (Trim(vLine) <> '') and (GUnplayable.IndexOf(Trim(vLine)) < 0) then
+              GUnplayable.Add(Trim(vLine));
+      end;
+      if GUnplayable.IndexOf(ALocation) >= 0 then
+        Exit;   // already in the list
+      GUnplayable.Add(ALocation);
+      GUnplayable.CustomSort(UnplayableCompare);
+      TFile.WriteAllLines(UnplayableListPath, GUnplayable.ToStringArray, TEncoding.UTF8);
+    except
+    end;
+  finally
+    GUnplayableLock.Leave;
+  end;
+end;
+
 initialization
+  GUnplayableLock := TCriticalSection.Create;
+  GUnplayable := TStringList.Create;
+  GUnplayable.CaseSensitive := False;
   GMetaLock := TCriticalSection.Create;
   GPatternLock := TCriticalSection.Create;
   GCacheLock := TCriticalSection.Create;
@@ -1868,6 +1923,8 @@ initialization
   GHistoryLock := TCriticalSection.Create;
 
 finalization
+  FreeAndNil(GUnplayable);
+  FreeAndNil(GUnplayableLock);
   FreeAndNil(GShown);
   FreeAndNil(GShownFileLock);
   FreeAndNil(GHistoryLock);

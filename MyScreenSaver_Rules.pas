@@ -371,7 +371,8 @@ begin
     vMin := MinShownTimes(ACatalog);
     if vMin > ShownLevel then
     begin
-      SetShownLevel(vMin);
+      // every file was shown: a new round, all the counters (and the number of shown files) start from 0
+      ResetShown;
       Result := TryPick(ACatalog, ARule, False, AItem);
     end;
   end
