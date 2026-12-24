@@ -17,10 +17,10 @@ Windows screensaver (.scr) and standalone photo/video viewer, built from
 
 ## Build
 
-`build.bat` (version 3.0.0.4, set BY HAND in `MyScreenSaverVersion.rc`, see "Version number") -> single **64-bit** `MyScreenSaver.exe` plus identical copy `MyScreenSaver.scr` in the project root
-(built with `msbuild MyScreenSaver.dproj` Release/Win64, not dcc64: build.bat deletes `MyScreenSaver.res` first so the icon/manifest/version always come from the dproj; since 2026-12-05 EVERYTHING is written in the project folder: `/p:DCC_ExeOutput`, `DCC_DcuOutput`, `DCC_BplOutput`, `DCC_DcpOutput`, `DCC_ResourceOutput`, `DCC_ObjOutput`, `DCC_BpiOutput`, `DCC_HppOutput`, `DelphiHPPOutputPath` are all `%~dp0.`; the exe is built in place and `build.bat` only copies it to the .scr. The IDE library settings of this machine point `DCC_ResourceOutput` / package output to `P:\Bin\Win64` (a drive that may not exist: MSB3191 "Unable to create directory"), that is why every output property is overridden; if a build locks (running exe) msbuild now fails instead of printing "Built". The `Directory not found: P:\Bin\Win64` / `P:\Bin\Res` hints came from the IDE library search path (registry, NOT from the dproj / dpr): `build.bat` overrides `DelphiLibraryPath` with `%BDS%\lib\Win64\release;%BDS%\Imports;%BDS%\include` (`%%3B` for the semicolons in a batch file), so the build prints no hints). User wants only one 64-bit exe, no separate 32-bit.
-`build.bat` prints "Built" even if the final `copy` fails because a running instance locks the exe - check the
-exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change seems to have no effect.
+`MyScreenSaver.build.me.bat` (version 3.0.0.4, set BY HAND in `MyScreenSaverVersion.rc`, see "Version number") -> single **64-bit** `MyScreenSaver.exe` plus identical copy `MyScreenSaver.scr` in the project root
+(built with `msbuild MyScreenSaver.dproj` Release/Win64, not dcc64: MyScreenSaver.build.me.bat deletes `MyScreenSaver.res` first so the icon/manifest/version always come from the dproj; since 2026-12-05 EVERYTHING is written in the project folder: `/p:DCC_ExeOutput`, `DCC_DcuOutput`, `DCC_BplOutput`, `DCC_DcpOutput`, `DCC_ResourceOutput`, `DCC_ObjOutput`, `DCC_BpiOutput`, `DCC_HppOutput`, `DelphiHPPOutputPath` are all `%~dp0.`; the exe is built in place and `MyScreenSaver.build.me.bat` only copies it to the .scr. The IDE library settings of this machine point `DCC_ResourceOutput` / package output to `P:\Bin\Win64` (a drive that may not exist: MSB3191 "Unable to create directory"), that is why every output property is overridden; if a build locks (running exe) msbuild now fails instead of printing "Built". The `Directory not found: P:\Bin\Win64` / `P:\Bin\Res` hints came from the IDE library search path (registry, NOT from the dproj / dpr): `MyScreenSaver.build.me.bat` overrides `DelphiLibraryPath` with `%BDS%\lib\Win64\release;%BDS%\Imports;%BDS%\include` (`%%3B` for the semicolons in a batch file), so the build prints no hints). User wants only one 64-bit exe, no separate 32-bit.
+`MyScreenSaver.build.me.bat [Debug|Release]` stops with an error if MyScreenSaver.exe / .scr is running, and restores
+`MyScreenSaver.res` if the build fails.
 `WMPLib.pas` was generated with `tlibimp` from `wmp.dll` (video playback through Windows Media Player).
 
 ## Units
@@ -40,7 +40,7 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 | `MyScreenSaver_Lang` | UI language (ru/en): `L('русский','English')`, `SetLanguage`, default from the Windows UI language |
 | `MyScreenSaver_InfoFields` | ids/titles of the built-in fields of the info dialog, `InfoFieldOn` |
 | `MyScreenSaver_SlideView` | the photo control: halftone-scaled bitmaps, transitions (AlphaBlend / BitBlt, timer 15 ms) |
-| `MyScreenSaver_Version` | `AppVersion` read from the version resource of the exe (source: `MyScreenSaverVersion.rc`, compiled to `MyScreenSaverVersion.res` by `build.bat` with brcc32) |
+| `MyScreenSaver_Version` | `AppVersion` read from the version resource of the exe (source: `MyScreenSaverVersion.rc`, compiled to `MyScreenSaverVersion.res` by `MyScreenSaver.build.me.bat` with brcc32) |
 | `MyScreenSaver_Overlay` | the overlay window: small layered (alpha 205) no-activate click-through top-level window owned by the viewer, text of the selected fields at one of 3x3 places |
 | `MyScreenSaver_ShareIcons` | 16x16 icons drawn in code (e-mail, Telegram, WhatsApp, Facebook, copy image/path/name; 8x supersampled, straight alpha, `afDefined`) for the TBitBtn glyphs of the share dialog (TButton.Images does not work: no visual styles manifest) |
 | `MyScreenSaver_ShareDialog` | the share dialog (a button per action; as wide as its content; EVERY button has a note (black text) at the right - `ShareHintText(action, disabled)`: e-mail "The file will be attached to the e-mail", Telegram / WhatsApp / Facebook "The file will be copied to the clipboard. Paste it (Ctrl+V) into the ... chat", Copy image "The image will be copied to the clipboard", Copy full path / Copy file name "... will be copied to the clipboard as text" (the user asked for notes first only for social media, then for all). "Copy image" is always shown but DISABLED (`ADisabled` of `ShowShareDialog`) unless a photo is on the screen (`ShareButtonClick`: note "Not available: a video is shown now, not a photo"); with notes the buttons are left aligned, otherwise centered) opened by the Share button of the information dialog |
@@ -120,11 +120,11 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
   if the chosen rule finds nothing, the picker falls back to random. New rules `filenameasc`, `filenamedesc`, `fullnameasc`, `fullnamedesc`
   (`TSequentialRule.PickNext`: one pass over the catalog, smallest item after the previous one, wraps around; position lives only while the app runs; case-insensitive,
   ties by full path). Not verified on screen by me: the radio group layout (height 118, 7 rules) and the sequential play
-- Main icon `MyScreenSaver_Icon.ico`; `MyScreenSaver.res` (icon + manifest) is now committed, `MyScreenSaverVersion.res` is not (build.bat rebuilds it)
+- Main icon `MyScreenSaver_Icon.ico`; `MyScreenSaver.res` (icon + manifest) is now committed, `MyScreenSaverVersion.res` is not (MyScreenSaver.build.me.bat rebuilds it)
 
 - Esc: with the information dialog open Esc only closes it (`HandleKey`: `if FInfoShown then HideInfo else Close`); the settings, share and delete dialogs were already protected by `FBusy`
   (the user's report about the settings dialog was not reproduced by reading the code; ask for the mode and focus if it still happens)
-- Icon: `MyScreenSaver_Icon.ico` is embedded through the generated `MyScreenSaver.res`; the old dcc64-only build.bat never refreshed it (the .ico has an old file date), see build above.
+- Icon: `MyScreenSaver_Icon.ico` is embedded through the generated `MyScreenSaver.res`; the old dcc64-only MyScreenSaver.build.me.bat never refreshed it (the .ico has an old file date), see build above.
   Version: see "Version number" below
 
 ## Caches (all in `%APPDATA%\MyScreenSaver\`, text files, append-only, the last line of a key wins)
@@ -144,12 +144,12 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 ## Version number (set by hand since 2026-11-15)
 
 - The user's decision (after three automatic schemes: commit count, days since 2026-11-01, a counter per commit with code changes - all REMOVED): the version is set BY HAND every time, "forget any automation".
-  It is 3.0.0.5 now (3.0.0.4 before the menu / double click / unplayable list / power changes of 2026-12-21; 3.0.0.3 before the black-screen fix of 2026-12-07; NEVER bump it on my own: only when the user explicitly asks, I may only suggest it; 3.0.0.2 before the three-button Esc question, the HideInfo fix and the build.bat output change; 3.0.0.1 before the sound key S and the hiding of the mouse pointer). Edit `MyScreenSaverVersion.rc` (4 places: `FILEVERSION`, `PRODUCTVERSION`, the strings `FileVersion` and `ProductVersion`); `build.bat` only compiles it with brcc32.
-  The generated `MyScreenSaverBuild.inc` and the version code of `build.bat` are gone; `release_to_github.bat` reads `FileVersion` from the .rc
+  It is 3.0.0.5 now (3.0.0.4 before the menu / double click / unplayable list / power changes of 2026-12-21; 3.0.0.3 before the black-screen fix of 2026-12-07; NEVER bump it on my own: only when the user explicitly asks, I may only suggest it; 3.0.0.2 before the three-button Esc question, the HideInfo fix and the MyScreenSaver.build.me.bat output change; 3.0.0.1 before the sound key S and the hiding of the mouse pointer). Edit `MyScreenSaverVersion.rc` (4 places: `FILEVERSION`, `PRODUCTVERSION`, the strings `FileVersion` and `ProductVersion`); `MyScreenSaver.build.me.bat` only compiles it with brcc32.
+  The generated `MyScreenSaverBuild.inc` and the version code of `MyScreenSaver.build.me.bat` are gone; `release_to_github.bat` reads `FileVersion` from the .rc
 - `brcc32` 5.40 GARBLES a version string whose length with the closing zero is odd, i.e. a string with an EVEN number of characters (the exe showed `2.0.0.15:InternalName`): write such a string with an
   explicit zero at the end, e.g. `"3.0.0.10\0"` (the comment in the .rc says so). Strings like `3.0.0.1` or `3.0.0.100` are fine
-- NO PowerShell in `build.bat`: the user runs it under FAR Manager and a `powershell.exe` call (an earlier version of mine) changed his console
-- `build.bat` and every .bat must keep CRLF line endings (a `sed -i` converted `build.bat` to LF once; LF breaks labels in cmd)
+- NO PowerShell in `MyScreenSaver.build.me.bat`: the user runs it under FAR Manager and a `powershell.exe` call (an earlier version of mine) changed his console
+- `MyScreenSaver.build.me.bat` and every .bat must keep CRLF line endings (a `sed -i` converted `MyScreenSaver.build.me.bat` to LF once; LF breaks labels in cmd)
 
 ## Yes / No questions and the accelerators of the settings dialog
 
@@ -241,7 +241,7 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 
 - Esc in the standalone viewer: a 3-button question Quit / Continue / Pause (`AskExitChoice`); Continue ALWAYS resumes (also after a pause by Space); Pause keeps the show on hold with the "Paused" badge
 - `HideInfo(AResume)`: `GoNext`, `GoPrev`, `DeleteCurrentFile` use `HideInfo(False)` (see the next section)
-- `build.bat`: builds EVERYTHING in the project folder (all `DCC_*Output` properties and `DelphiLibraryPath` overridden because the IDE settings of this machine point to the missing drive `P:`), no hints; verified: it builds and writes the exe and the scr; the new exe was NOT run
+- `MyScreenSaver.build.me.bat`: builds EVERYTHING in the project folder (all `DCC_*Output` properties and `DelphiLibraryPath` overridden because the IDE settings of this machine point to the missing drive `P:`), no hints; verified: it builds and writes the exe and the scr; the new exe was NOT run
 - The project is at `A:\git\MyScreenSaver` now (the 2026-12-05 session used a `D:` checkout); check which checkout is the current one before editing
 - Not verified on screen: the Esc dialog inside the viewer (only as a standalone dialog), the delete fix below
 - Old `u*.dcu` files (before the renames) lie in the project folder: ignored by git, can be deleted
@@ -253,7 +253,7 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 - Why the videos fail on that machine is NOT known (suspects: missing codec such as HEVC / N edition without media pack; large videos skipped by the filter). Ask the user which file names appear during the black periods (the overlay shows them now) and the extensions
 - Fixes (`MyScreenSaver_Viewer`): `MarkVideoSkipped` counts a video as shown when it is too large (`CheckVideoSize`), raises a player error (`PlayerError`) or does not start (watchdog); `ShowCurrent` counts a missing / unloadable file (`MarkShown`); `StartVideo` arms a start watchdog `VideoStartTimeoutMs` = 6 s in `FTimer` (`FVideoStarting`), replaced by the 6 h safety timer when WMP reports state 3 (playing) and the size check passes; `FVideoFailRun`: after 3 skipped videos in a row `GoNext` re-picks (up to 30 times, then raises `ShownLevel` by one so photos are eligible) to prefer photos, but lets a video through 1 time in 10; a played video resets the counter
 - `ShowVideo` no longer hides the overlay: `UpdateOverlay` shows the file name at once, also when the video never plays
-- Compiled with `build.bat`, NOT verified on screen and NOT verified on the failing machine
+- Compiled with `MyScreenSaver.build.me.bat`, NOT verified on screen and NOT verified on the failing machine
 - Process notes: `CLAUDE.md` was created (it points to this handoff, holds the rules and the pitfalls); the version bump rule is in it and in the user's feedback (the user had to repeat it); commit `7f4ace0` (not pushed)
 
 ## Info dialog and the slide timer (2026-12-05)
@@ -265,14 +265,14 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 
 ## Fixed along the way (lessons)
 
-- `build.bat` and the running exe: the user often has the app running; the exe is then locked and only the .scr is updated: check `Get-Process MyScreenSaver` and ask the user to close it, never kill it
+- `MyScreenSaver.build.me.bat` and the running exe: the user often has the app running; the exe is then locked and only the .scr is updated: check `Get-Process MyScreenSaver` and ask the user to close it, never kill it
 - Scripted edits: write the Python edit script to a file (Write tool) and run it; a long bash heredoc with quotes failed once
 
 - The IDE (Win64 config) regenerates `MyScreenSaver.res` with its OWN version info (1.0.0.0, wins over `MyScreenSaverVersion.res`: "Duplicate resource" hint) and a PerMonitorV2 DPI manifest
   (the settings form was then clipped on a scaled display). Fix in the dproj: `VerInfo_IncludeVerInfo=false` and `AppDPIAwarenessMode=none` for the Win64 configs; regenerate the .res with
   `msbuild MyScreenSaver.dproj /t:Build /p:Config=Release /p:Platform=Win64 /p:DCC_ExeOutput=%TEMP%\x /p:DCC_DcuOutput=%TEMP%\x` (after `rsvars.bat`); check `(Get-Item MyScreenSaver.exe).VersionInfo.FileVersion`
-- `sed -i` (Git Bash) converts CRLF files to LF (it happened to `build.bat` and `ShareDialog.pas`): never use it on pas / bat / dproj; use a Python script (read bytes, keep the line ending). A `rm` with a variable glob (`rm -f "$S"/*.dcu`) is blocked by a safety check: use explicit paths. Line endings are mixed: `MyScreenSaver_SettingsForm.pas`/`MyScreenSaver_Rules.pas` are CRLF, `MyScreenSaver_Config.pas`/`MyScreenSaver_Viewer.pas`/dproj are LF; in scripted edits detect them first (bash `grep -c $'\r'` is unreliable here)
-- A running MyScreenSaver.exe (e.g. the user's settings window) locks the exe: `build.bat` still prints "Built" but only the .scr is updated
+- `sed -i` (Git Bash) converts CRLF files to LF (it happened to `MyScreenSaver.build.me.bat` and `ShareDialog.pas`): never use it on pas / bat / dproj; use a Python script (read bytes, keep the line ending). A `rm` with a variable glob (`rm -f "$S"/*.dcu`) is blocked by a safety check: use explicit paths. Line endings are mixed: `MyScreenSaver_SettingsForm.pas`/`MyScreenSaver_Rules.pas` are CRLF, `MyScreenSaver_Config.pas`/`MyScreenSaver_Viewer.pas`/dproj are LF; in scripted edits detect them first (bash `grep -c $'\r'` is unreliable here)
+- A running MyScreenSaver.exe (e.g. the user's settings window) locks the exe: `MyScreenSaver.build.me.bat` stops and says so
 
 - UI freeze at the first slide change: rules read EXIF of hundreds of files in the UI thread -> now cached, indexed in background
 - Crash on exit during indexing (TDictionary freed by unit finalization while threads ran) -> `StopScan` waits for all threads
@@ -282,7 +282,7 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 ## Open items / notes
 
 - OPEN: after deleting a file the next slide was reported to show only a fraction of its time; for photos the code re-arms the full timer after the new photo is shown, so the likely cause is a late `PlayerError` / state 8 event after deleting a VIDEO (fixed by `HideInfo(False)`, not verified): ask the user whether it still happens and for which kind of file
-- The IDE library path of this machine still has `P:\Bin\Win64;P:\Bin\Res` (Tools > Options > Library): IDE builds can show the H2675 hints; `build.bat` is clean
+- The IDE library path of this machine still has `P:\Bin\Win64;P:\Bin\Res` (Tools > Options > Library): IDE builds can show the H2675 hints; `MyScreenSaver.build.me.bat` is clean
 
 - `/p` preview implemented (`MyScreenSaver_Preview.pas`): one random photo in the small monitor
 - Ideas: Ken Burns effect, soft wipe edge, fade between videos
@@ -298,6 +298,6 @@ exe timestamp / running processes (`Get-Process MyScreenSaver`) when a change se
 - Shown counters: `TryRule` (`MyScreenSaver_Rules`) now calls `ResetShown` when every allowed file was shown (instead of only raising the level), so the "shown N" number of the cache line goes back to 0 for the new round
 - `unplayable.txt` in `%APPDATA%\MyScreenSaver\` (`ReportUnplayable` in `MyScreenSaver_Media`): locations of videos that raised a player error or did not start within 6 s, and files that raised an exception while being shown; no duplicates (case-insensitive), natural sort (`StrCmpLogicalW`), rewritten on each new entry. Too-large videos (filter) and missing files are NOT listed (a missing share would flood it); entries are never removed
 - `WM_POWERBROADCAST` (`PBT_APMSUSPEND` / `PBT_APMSTANDBY`) in `TViewerForm`: `Application.Terminate` at once (exe and scr; open dialogs end with their message loops)
-- Version bumped to 3.0.0.5 by the user's request. Compiled with `build.bat`; this round is DONE
+- Version bumped to 3.0.0.5 by the user's request. Compiled with `MyScreenSaver.build.me.bat`; this round is DONE
 - Still to verify on screen by the user: double click (photo and video), right-click menu on photo and video (Share / Delete via the info dialog), the "shown" number going to 0 after a full round, `unplayable.txt` contents, exit on a real sleep / hibernate (exe and scr)
 - State: all of this is on branch `feature/menu-dblclick-unplayable-list`, NOT committed yet (waiting for the user's OK of the commit message); never pushed

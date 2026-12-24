@@ -6,7 +6,7 @@ Delphi 13 (VCL, Win64) screensaver (`.scr`) and standalone photo/video viewer. N
 ## Rules
 - Language of chat, handoffs and documents: English (Russian only when the user asks).
 - Everything lives in the project root: no src/bin/dcu subfolders (user requirement).
-- Build with `build.bat` (msbuild Release/Win64). It prints "Built" even if the exe is locked by a running instance: check `Get-Process MyScreenSaver`, ask the user to close it, never kill it. No PowerShell inside `build.bat`.
+- Build with `MyScreenSaver.build.me.bat` (msbuild Release/Win64). It stops if MyScreenSaver.exe / .scr is running: ask the user to close it, never kill it. No PowerShell inside `MyScreenSaver.build.me.bat`.
 - **NEVER change the version number on your own, not even for a bug fix.** Bump it only when the user explicitly asks; you may SUGGEST a bump at the end of the work, nothing more. The version is set BY HAND in `MyScreenSaverVersion.rc` (4 places: FILEVERSION, PRODUCTVERSION, FileVersion, ProductVersion). No automation. brcc32 garbles strings with an even number of characters: use `"3.0.0.10\0"` form for those.
 - Line endings: `.bat` always CRLF; `.pas` files are mixed (SettingsForm, Rules = CRLF; Config, Viewer, dproj = LF): detect first, preserve. Never use `sed -i` on pas/bat/dproj. All `.pas` have a UTF-8 BOM (Cyrillic strings need it).
 - Git: commit only after the user approves the message; never push. `.gitignore` excludes binaries and `.dcu`.

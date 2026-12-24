@@ -15,7 +15,7 @@
 ### Сборка
 
 ```
-build.bat
+MyScreenSaver.build.me.bat
 ```
 
 Результат в этой же папке: `MyScreenSaver.exe` (отдельная программа) и `MyScreenSaver.scr` (скринсейвер).
@@ -169,7 +169,7 @@ Requirements: `C:\Claude\Screensaver\Требования_к_приложени�
 ### Build
 
 ```
-build.bat
+MyScreenSaver.build.me.bat
 ```
 
 The result is in the same folder: `MyScreenSaver.exe` (standalone program) and `MyScreenSaver.scr` (screensaver).

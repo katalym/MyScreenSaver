@@ -1,7 +1,7 @@
 // Version of MyScreenSaver: change the numbers here BY HAND (FILEVERSION, PRODUCTVERSION and the two strings).
 // brcc32 garbles a version string whose length (with the closing zero) is odd, that is a string with an EVEN number
 // of characters, for example "3.0.0.10": then write "3.0.0.10\0" (an explicit zero at the end).
-// build.bat compiles this file into MyScreenSaverVersion.res (the Delphi IDE does it too).
+// MyScreenSaver.build.me.bat compiles this file into MyScreenSaverVersion.res (the Delphi IDE does it too).
 1 VERSIONINFO
 FILEVERSION 3,0,0,5
 PRODUCTVERSION 3,0,0,5
